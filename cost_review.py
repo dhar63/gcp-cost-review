@@ -33,6 +33,8 @@ SETTINGS = {
     "cold_bucket_read_share": 0.05,    # monthly reads as a share of what is stored
     "nearline_storage_saving": 0.50,   # Nearline vs Standard storage price
     "nearline_retrieval_per_gib": 0.01,
+    "rule_first_five_per_hour": 0.025,  # flat price for 1 to 5 load balancer rules
+    "rule_extra_per_hour": 0.01,        # each rule after the fifth
     "commitment_discount": 0.28,       # 1-year compute flexible commitment
     "commitment_coverage": 0.70,       # commit to 70% of what is left, not all of it
 }
@@ -53,6 +55,18 @@ def kind_of(service, sku):
 
 def key(kind, item):
     return (kind, item["project"], item["name"])
+
+
+def gcloud(project, command):
+    """Every command names its project, so it can't run against the wrong one."""
+    return f"gcloud {command} --project={project}"
+
+
+def by_project(items):
+    groups = defaultdict(list)
+    for item in items:
+        groups[item["project"]].append(item)
+    return groups.items()
 
 
 class Ledger:
@@ -88,7 +102,9 @@ class Ledger:
         return self.list_cost[k] + self.sud[k] + self.other[k]
 
     def remaining(self, k):
-        return self.net(k) * self.left[k]
+        """What could still be saved. A commitment is paid either way, so the part it covers is left out."""
+        covered = min(1, self.committed[k] / self.list_cost[k]) if self.list_cost[k] else 0
+        return self.net(k) * self.left[k] * (1 - covered)
 
     def take(self, k, share):
         """Save a share of what is still left of this resource's cost."""
@@ -97,9 +113,9 @@ class Ledger:
         return saved
 
     def nodes(self, pool):
-        prefix = f"gke-{pool['cluster']}-{pool['name']}-"
-        return sorted(k for k in self.list_cost
-                      if k[0] == "vm" and k[1] == pool["project"] and k[2].startswith(prefix))
+        # Match the whole name (gke-CLUSTER-POOL-hash-id), or pool "jobs" would also pick up "jobs-big".
+        name = re.compile(re.escape(f"gke-{pool['cluster']}-{pool['name']}-") + r"[0-9a-f]{8}-[0-9a-z]{4}")
+        return sorted(k for k in self.list_cost if k[0] == "vm" and k[1] == pool["project"] and name.fullmatch(k[2]))
 
 
 @dataclass
@@ -127,9 +143,9 @@ def unattached_disks(led, inv, s):
             f"Delete {len(hits)} disks that no server uses", "Storage", saved,
             f"{gb:,} GB of disk isn't attached to any server, but is billed in full every month. "
             "Keep a final snapshot of each one, which costs far less.",
-            "\n".join(f"gcloud compute disks snapshot {d['name']} --zone={inv['zone']} "
-                      f"--snapshot-names={d['name']}-final\n"
-                      f"gcloud compute disks delete {d['name']} --zone={inv['zone']}" for d in hits),
+            "\n".join(gcloud(d["project"], f"compute disks snapshot {d['name']} --zone={inv['zone']} "
+                                           f"--snapshot-names={d['name']}-final") + "\n"
+                      + gcloud(d["project"], f"compute disks delete {d['name']} --zone={inv['zone']}") for d in hits),
             "Under 1 hour", "Low", "High", [key("disk", d) for d in hits])
 
 
@@ -140,8 +156,34 @@ def unused_addresses(led, inv, s):
         yield Finding(
             f"Release {len(hits)} unused IP addresses", "Network", saved,
             "These addresses are reserved but not connected to anything.",
-            f"gcloud compute addresses delete {' '.join(a['name'] for a in hits)} --region={inv['region']}",
+            "\n".join(gcloud(p, f"compute addresses delete {' '.join(a['name'] for a in group)} --region={inv['region']}")
+                      for p, group in by_project(hits)),
             "Under 1 hour", "Low", "High", [key("address", a) for a in hits])
+
+
+def rule_cost(count, s):
+    """Monthly price of this many load balancer rules in one project and region."""
+    if count == 0:
+        return 0
+    return 720 * (s["rule_first_five_per_hour"] + max(0, count - 5) * s["rule_extra_per_hour"])
+
+
+def idle_load_balancers(led, inv, s):
+    groups = defaultdict(list)  # Google prices each project and region separately
+    for r in inv.get("forwarding_rules", []):
+        groups[(r["project"], r["region"])].append(r)
+    for (project, region), rules in groups.items():
+        idle = [r for r in rules if r["requests_30d"] == 0]
+        saved = rule_cost(len(rules), s) - rule_cost(len(rules) - len(idle), s)
+        if idle:
+            where = "--global" if region == "global" else f"--region={region}"
+            yield Finding(
+                f"Delete {len(idle)} load balancer rules that get no traffic", "Network", saved,
+                "They had no requests in 30 days. The first five rules share one flat price, so the saving counts only what "
+                "the bill would really drop by. Check DNS first, because deleting a rule can release its IP address. "
+                "If Kubernetes made the rule, delete its Service or Ingress instead.",
+                gcloud(project, f"compute forwarding-rules delete {' '.join(r['name'] for r in idle)} {where}"),
+                "Under 1 hour", "Medium", "High", [key("forwarding_rule", r) for r in idle])
 
 
 def old_snapshots(led, inv, s):
@@ -153,12 +195,15 @@ def old_snapshots(led, inv, s):
         yield Finding(
             f"Remove {len(hits)} old snapshots and set an expiry", "Storage", saved,
             f"They are more than {s['snapshot_keep_days']} days old and nothing deletes them automatically. "
-            "Check your backup rules before removing any.",
-            f"gcloud compute snapshots delete {hits[0]['name']}   # repeat for each one\n"
-            f"gcloud compute resource-policies create snapshot-schedule daily-14d --region={inv['region']} "
-            "--daily-schedule --start-time=20:00 --max-retention-days=14\n"
-            f"gcloud compute disks add-resource-policies DISK_NAME --zone={inv['zone']} --resource-policies=daily-14d",
-            "Under 1 hour", "Medium", "High", [key("snapshot", x) for x in hits])
+            "Check your backup rules before removing any. Google keeps data that newer snapshots still need, so the "
+            "saving can be smaller.",
+            "\n".join(gcloud(x["project"], f"compute snapshots delete {x['name']}") for x in hits[:1])
+            + "   # repeat for each one\n"
+            + gcloud(hits[0]["project"], f"compute resource-policies create snapshot-schedule daily-14d "
+                     f"--region={inv['region']} --daily-schedule --start-time=20:00 --max-retention-days=14") + "\n"
+            + gcloud(hits[0]["project"], f"compute disks add-resource-policies DISK_NAME --zone={inv['zone']} "
+                     "--resource-policies=daily-14d"),
+            "Under 1 hour", "Medium", "Medium", [key("snapshot", x) for x in hits])
 
 
 def idle_servers(led, inv, s):
@@ -169,20 +214,27 @@ def idle_servers(led, inv, s):
                 f"Switch off {v['name']}", "Compute", led.take(key("vm", v), 1),
                 f"It averaged {v['cpu_avg']}% CPU over {v['days_observed']} days. "
                 "Ask who uses it, stop it, wait two weeks, then delete it if nobody misses it.",
-                f"gcloud compute instances stop {v['name']} --zone={inv['zone']}",
+                gcloud(v["project"], f"compute instances stop {v['name']} --zone={inv['zone']}"),
                 "Under 1 hour", "Medium", "High", [key("vm", v)])
+
+
+def half_size(machine_type):
+    """The machine type with half the CPU and memory, or None if Google doesn't sell one."""
+    family, _, rest = machine_type.partition("-")
+    kind, _, size = rest.partition("-")
+    if family not in ("e2", "n1", "n2", "n2d", "n4", "c4", "t2d") or size not in ("4", "8", "16", "32"):
+        return None  # also leaves out custom sizes such as e2-custom-4-8192
+    return f"{family}-{kind}-{int(size) // 2}"
 
 
 def oversized_servers(led, inv, s):
     groups = defaultdict(list)
     for v in inv["vms"]:
-        size = v["machine_type"].rsplit("-", 1)[-1]
-        if (not v.get("handled") and size.isdigit() and int(size) >= 4
+        if (not v.get("handled") and half_size(v["machine_type"])
                 and v["cpu_p95"] < s["oversized_cpu_p95"] and v["mem_p95"] < s["oversized_mem_p95"]):
-            groups[(v["env"], v["machine_type"])].append(v)
-    for (env, mtype), vms in groups.items():
-        base, size = mtype.rsplit("-", 1)
-        smaller = f"{base}-{int(size) // 2}"
+            groups[(v["project"], v["env"], v["machine_type"])].append(v)
+    for (project, env, mtype), vms in groups.items():
+        smaller = half_size(mtype)
         names = [v["name"] for v in vms]
         yield Finding(
             f"Halve the size of {', '.join(names)}", "Compute",
@@ -190,27 +242,25 @@ def oversized_servers(led, inv, s):
             f"At busy times {'they use at most' if len(vms) > 1 else 'it uses'} {max(v['cpu_p95'] for v in vms)}% CPU and "
             f"{max(v['mem_p95'] for v in vms)}% memory. On {smaller} that becomes about "
             f"{2 * max(v['cpu_p95'] for v in vms)}% and {2 * max(v['mem_p95'] for v in vms)}%, which is still comfortable.",
-            f"gcloud compute instances stop {names[0]} --zone={inv['zone']}\n"
-            f"gcloud compute instances set-machine-type {names[0]} --zone={inv['zone']} --machine-type={smaller}\n"
-            f"gcloud compute instances start {names[0]} --zone={inv['zone']}"
+            "\n".join(gcloud(project, f"compute instances {step} --zone={inv['zone']}") for step in (
+                f"stop {names[0]}", f"set-machine-type {names[0]} --machine-type={smaller}", f"start {names[0]}"))
             + ("\n# do one at a time and watch it for a day" if len(names) > 1 else ""),
             "Half a day", "Medium" if env == "prod" else "Low", "High", [key("vm", v) for v in vms])
 
 
 def office_hours(led, inv, s):
     share = 1 - s["office_hours_per_week"] / 168
-    hits = [v for v in inv["vms"] if v["env"] != "prod" and not v.get("handled")]
-    if hits:
+    for project, hits in by_project(v for v in inv["vms"] if v["env"] != "prod" and not v.get("handled")):
         names = [v["name"] for v in hits]
         yield Finding(
             f"Run {len(hits)} test servers in office hours only", "Compute",
             sum(led.take(key("vm", v), share) for v in hits),
             f"They run all 168 hours of the week. {s['office_hours_per_week']} hours covers "
             "8 am to 8 pm on weekdays. Their disks are still billed while they are off.",
-            f"gcloud compute resource-policies create instance-schedule office-hours --region={inv['region']} "
-            "--vm-start-schedule='0 8 * * 1-5' --vm-stop-schedule='0 20 * * 1-5' --timezone=Asia/Kolkata\n"
-            f"gcloud compute instances add-resource-policies {names[0]} --zone={inv['zone']} "
-            "--resource-policies=office-hours   # repeat for each one",
+            gcloud(project, f"compute resource-policies create instance-schedule office-hours --region={inv['region']} "
+                   "--vm-start-schedule='0 8 * * 1-5' --vm-stop-schedule='0 20 * * 1-5' --timezone=Asia/Kolkata") + "\n"
+            + gcloud(project, f"compute instances add-resource-policies {names[0]} --zone={inv['zone']} "
+                     "--resource-policies=office-hours") + "   # repeat for each one",
             "Half a day", "Low", "High", [key("vm", v) for v in hits])
 
 
@@ -221,22 +271,22 @@ def node_pools(led, inv, s):
         nodes = led.nodes(p)
         if needed >= p["nodes"] or not nodes:
             continue
-        spare = nodes[needed:]
         yield Finding(
             f"Shrink the Kubernetes pool {p['name']} from {p['nodes']} to {needed} nodes", "Kubernetes",
-            sum(led.take(k, 1) for k in spare),
+            # Nodes come and go in a month, so save a share of the whole pool and not of particular nodes.
+            sum(led.take(k, 1 - needed / p["nodes"]) for k in nodes),
             f"Your apps ask for only {busiest:.0%} of the pool. {needed} nodes still leaves room to spare, "
             "and autoscaling adds more when it's needed.",
-            f"gcloud container clusters resize {p['cluster']} --location={inv['zone']} --node-pool={p['name']} "
-            f"--num-nodes={needed}\n"
-            f"gcloud container clusters update {p['cluster']} --location={inv['zone']} --enable-autoscaling "
-            f"--node-pool={p['name']} --min-nodes={needed} --max-nodes={p['nodes'] + 2}",
-            "Half a day", "Medium", "Medium", spare)
+            gcloud(p["project"], f"container clusters resize {p['cluster']} --location={inv['zone']} "
+                   f"--node-pool={p['name']} --num-nodes={needed}") + "\n"
+            + gcloud(p["project"], f"container clusters update {p['cluster']} --location={inv['zone']} "
+                     f"--enable-autoscaling --node-pool={p['name']} --min-nodes={needed} --max-nodes={p['nodes'] + 2}"),
+            "Half a day", "Medium", "Medium", nodes)
 
 
 def cold_buckets(led, inv, s):
     for b in inv["buckets"]:
-        if (b["storage_class"] != "STANDARD" or b["lifecycle"]
+        if (b["storage_class"] != "STANDARD" or b["lifecycle"] or not b["size_gib"]
                 or b["read_gib_month"] / b["size_gib"] > s["cold_bucket_read_share"]):
             continue
         cost = led.remaining(key("bucket", b))
@@ -250,7 +300,7 @@ def cold_buckets(led, inv, s):
             "Nearline, which costs about half as much but charges for reads.",
             '# lifecycle.json\n{"lifecycle": {"rule": [{"action": {"type": "SetStorageClass", "storageClass": "NEARLINE"}, '
             '"condition": {"age": 30, "matchesStorageClass": ["STANDARD"]}}]}}\n'
-            f"gcloud storage buckets update gs://{b['name']} --lifecycle-file=lifecycle.json",
+            + gcloud(b["project"], f"storage buckets update gs://{b['name']} --lifecycle-file=lifecycle.json"),
             "Under 1 hour", "Low", "High", [key("bucket", b)])
 
 
@@ -261,13 +311,14 @@ def bigquery_partitions(led, inv, s):
             continue
         unneeded = 1 - t["days_usually_needed"] / t["days_in_table"]
         saved = analysis * t["share_of_scanned_bytes"] * t["share_with_date_filter"] * unneeded
+        table = f"{t['project']}.{t['name']}"
         yield Finding(
             f"Split the BigQuery table {t['name']} by date", "BigQuery", saved,
             f"It causes {t['share_of_scanned_bytes']:.0%} of your query cost. Most queries need "
             f"{t['days_usually_needed']} days of data but read all {t['days_in_table']}. "
             "Test one day of real queries on a copy first.",
-            f"CREATE TABLE {t['name']}_v2 PARTITION BY DATE(event_time) AS SELECT * FROM {t['name']};\n"
-            f"ALTER TABLE {t['name']}_v2 SET OPTIONS (require_partition_filter = TRUE);",
+            f"CREATE TABLE `{table}_v2` PARTITION BY DATE({t['date_column']}) AS SELECT * FROM `{table}`;\n"
+            f"ALTER TABLE `{table}_v2` SET OPTIONS (require_partition_filter = TRUE);",
             "Several days", "Medium", "Needs a test", [key("table", t)])
 
 
@@ -296,7 +347,7 @@ def commitment(led, inv, s):
             "Under 1 hour", "Medium", "Medium", [k for k in steady if led.left[k] > 0], last=True)
 
 
-RULES = [unattached_disks, unused_addresses, old_snapshots, idle_servers, oversized_servers,
+RULES = [unattached_disks, unused_addresses, idle_load_balancers, old_snapshots, idle_servers, oversized_servers,
          office_hours, node_pools, cold_buckets, bigquery_partitions, commitment]
 
 
@@ -313,11 +364,17 @@ def review(rows, inventory, settings=SETTINGS):
     return led, inv, found
 
 
-def left_alone(led, inv, found):
+def left_alone(led, inv, found, s=SETTINGS):
     """Resources that were checked and are fine, so the client sees the whole picture."""
     flagged = {r for f in found if not f.last for r in f.resources}
-    out = [f"{v['name']}: {v['cpu_p95']}% CPU and {v['mem_p95']}% memory at busy times, so the size is right"
-           for v in inv["vms"] if key("vm", v) not in flagged]
+    out = []
+    for v in inv["vms"]:
+        if key("vm", v) in flagged:
+            continue
+        quiet = v["cpu_p95"] < s["oversized_cpu_p95"] and v["mem_p95"] < s["oversized_mem_p95"]
+        out.append(f"{v['name']}: {v['cpu_p95']}% CPU and {v['mem_p95']}% memory at busy times, "
+                   + ("which is low. It has an unusual size or is under a commitment, so check it by hand" if quiet
+                      else "so the size is right"))
     for p in inv["node_pools"]:
         if not flagged & set(led.nodes(p)):
             out.append(f"Kubernetes pool {p['name']}: {max(p['cpu_requested'], p['mem_requested'])}% requested, "
@@ -329,6 +386,7 @@ def left_alone(led, inv, found):
     return out
 
 
+PARTLY_CHECKED = {"Networking": "Networking (apart from load balancer rules)"}
 CHECKED = {"Compute Engine", "Cloud Storage", "BigQuery", "Kubernetes Engine"}
 
 
@@ -407,7 +465,7 @@ def render_html(led, inv, found):
     services = "".join(f"<li>{e(k)}: {usd(v)}</li>" for k, v in sorted(led.by_service.items(), key=lambda x: -x[1]))
     fine = "".join(f"<li>{e(x)}</li>" for x in left_alone(led, inv, found))
     manual = not_covered(led)
-    gap = (f"<p>This tool has no checks yet for {e(', '.join(n for n, _ in manual))}. They come to "
+    gap = (f"<p>This tool has no checks yet for {e(', '.join(PARTLY_CHECKED.get(n, n) for n, _ in manual))}. They come to "
            f"{usd(sum(c for _, c in manual))} a month and need a look by hand.</p>") if manual else ""
     sample = ('<p class="note">Sample report. Example Shop is a made-up company and every name and number here is '
               'invented to show the format.</p>' if inv.get("made_up") else "")

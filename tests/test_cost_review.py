@@ -66,6 +66,12 @@ class SampleReview(unittest.TestCase):
         for name in ("api-1", "db-primary", "jobs-pool", "example-shop-images", "analytics.orders"):
             self.assertNotIn(name, text)
 
+    def test_every_command_names_its_project(self):
+        for f in self.found:
+            for line in f.steps.splitlines():
+                if line.startswith("gcloud"):
+                    self.assertIn("--project=example-shop-", line)
+
     def test_report_is_labelled_and_self_contained(self):
         page = cr.render_html(self.led, self.inv, self.found)
         self.assertIn("made-up company", page)
@@ -89,6 +95,37 @@ class TrickyBills(unittest.TestCase):
         busy = empty_inventory(vms=[server("web", avg=50, cpu=80, mem=80)])
         _, _, found = cr.review([row("web", 100, cost_on_commitment="100")], busy)
         self.assertEqual(found, [])
+
+    def test_idle_server_under_a_commitment_saves_nothing(self):
+        led, inv, found = cr.review([row("old", 100, cost_on_commitment="100")], empty_inventory(vms=[server("old")]))
+        self.assertEqual(found, [])
+        self.assertIn("check it by hand", cr.left_alone(led, inv, found)[0])
+
+    def test_only_sizes_google_sells(self):
+        self.assertEqual(cr.half_size("e2-standard-8"), "e2-standard-4")
+        self.assertEqual(cr.half_size("n2-highmem-4"), "n2-highmem-2")
+        for size in ("e2-custom-4-8192", "n2-standard-48", "c3-standard-4", "e2-medium", "e2-standard-2"):
+            self.assertIsNone(cr.half_size(size), size)
+
+    def test_pool_with_a_similar_name_is_left_out(self):
+        pool = dict(name="jobs", cluster="c", project="p", nodes=4, cpu_requested=20, mem_requested=20)
+        rows = [row(f"gke-c-jobs-0a1b2c3d-xyz{n}", 1) for n in range(4)]
+        rows += [row(f"gke-c-jobs-big-0a1b2c3d-xyz{n}", 100) for n in range(4)]
+        _, _, found = cr.review(rows, empty_inventory(node_pools=[pool]))
+        self.assertAlmostEqual(find(found, "Kubernetes pool jobs").saving, 1 * 30)  # one of four small nodes
+
+    def test_commands_are_split_by_project(self):
+        rows = [row(n, 1, sku="Static Ip Charge", project=p) for n, p in (("ip-a", "a"), ("ip-b", "b"))]
+        ips = [dict(name=n, project=p, status="RESERVED") for n, p in (("ip-a", "a"), ("ip-b", "b"))]
+        steps = cr.review(rows, empty_inventory(addresses=ips))[2][0].steps.splitlines()
+        self.assertEqual(steps, ["gcloud compute addresses delete ip-a --region=r --project=a",
+                                 "gcloud compute addresses delete ip-b --region=r --project=b"])
+
+    def test_empty_bucket(self):
+        bucket = dict(name="b", project="p", storage_class="STANDARD", size_gib=0, read_gib_month=0,
+                      share_over_30_days=1, lifecycle=False)
+        rows = [row("b", 0, sku="Standard Storage Mumbai", service="Cloud Storage")]
+        self.assertEqual(cr.review(rows, empty_inventory(buckets=[bucket]))[2], [])
 
     def test_bucket_that_is_read_often_stays(self):
         bucket = dict(name="b", project="p", storage_class="STANDARD", size_gib=1000, read_gib_month=900,

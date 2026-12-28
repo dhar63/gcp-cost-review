@@ -4,6 +4,7 @@ Every name, cost and usage figure here is invented. Run:
     python make_sample_data.py
 """
 import csv
+import hashlib
 import json
 import random
 from datetime import date, timedelta
@@ -86,7 +87,9 @@ def main():
         add(project, "Compute Engine", "Balanced PD Capacity in Mumbai", name, 6)
     for pool, cluster, count, cost, *_ in POOLS:
         for n in range(count):
-            node = f"gke-{cluster}-{pool}-{n + 1:02d}"
+            # Real node names end in the pool's hash and a short id.
+            digest = hashlib.sha256(f"{pool}{n}".encode()).hexdigest()
+            node = f"gke-{cluster}-{pool}-{hashlib.sha256(pool.encode()).hexdigest()[:8]}-{digest[:4]}"
             add(PROD, "Compute Engine", "E2 Instance Core running in Mumbai", node, cost * 0.65)
             add(PROD, "Compute Engine", "E2 Instance Ram running in Mumbai", node, cost * 0.35)
     for name, project, dtype, _, _, cost in DISKS:
@@ -115,13 +118,16 @@ def main():
         "disks": [dict(name=n, project=p, type=t, size_gb=s, attached_to=a) for n, p, t, s, a, _ in DISKS]
         + [dict(name=v[0], project=v[1], type="pd-balanced", size_gb=50, attached_to=v[0]) for v in VMS],
         "addresses": [dict(name=ip, project=PROD, status="RESERVED") for ip in ips],
+        "forwarding_rules": [dict(name=n, project=PROD, region="global", requests_30d=r) for n, r in [
+            ("shop-https", 9200000), ("shop-http-redirect", 410000), ("api-https", 5100000), ("images-https", 7700000),
+            ("admin-https", 21000), ("old-campaign", 0), ("beta-site", 0), ("partner-test", 0)]],
         "snapshots": [dict(name=n, project=PROD, created=d.isoformat()) for n, d in snaps],
         "buckets": [dict(name=n, project=PROD, storage_class=c, size_gib=s, read_gib_month=r, share_over_30_days=o,
                          lifecycle=False) for n, c, s, r, o, _ in BUCKETS],
         "bigquery_tables": [
-            dict(name="analytics.events", project=DATA, partitioned=False, share_of_scanned_bytes=0.58,
+            dict(name="analytics.events", project=DATA, partitioned=False, date_column="event_time", share_of_scanned_bytes=0.58,
                  share_with_date_filter=0.65, days_in_table=730, days_usually_needed=30),
-            dict(name="analytics.orders", project=DATA, partitioned=True, share_of_scanned_bytes=0.21,
+            dict(name="analytics.orders", project=DATA, partitioned=True, date_column="created_at", share_of_scanned_bytes=0.21,
                  share_with_date_filter=0.80, days_in_table=730, days_usually_needed=30),
         ],
     }

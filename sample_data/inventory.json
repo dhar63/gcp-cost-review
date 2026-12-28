@@ -275,6 +275,56 @@
       "status": "RESERVED"
     }
   ],
+  "forwarding_rules": [
+    {
+      "name": "shop-https",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 9200000
+    },
+    {
+      "name": "shop-http-redirect",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 410000
+    },
+    {
+      "name": "api-https",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 5100000
+    },
+    {
+      "name": "images-https",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 7700000
+    },
+    {
+      "name": "admin-https",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 21000
+    },
+    {
+      "name": "old-campaign",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 0
+    },
+    {
+      "name": "beta-site",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 0
+    },
+    {
+      "name": "partner-test",
+      "project": "example-shop-prod",
+      "region": "global",
+      "requests_30d": 0
+    }
+  ],
   "snapshots": [
     {
       "name": "db-daily-2026-01-05",
@@ -371,6 +421,7 @@
       "name": "analytics.events",
       "project": "example-shop-data",
       "partitioned": false,
+      "date_column": "event_time",
       "share_of_scanned_bytes": 0.58,
       "share_with_date_filter": 0.65,
       "days_in_table": 730,
@@ -380,6 +431,7 @@
       "name": "analytics.orders",
       "project": "example-shop-data",
       "partitioned": true,
+      "date_column": "created_at",
       "share_of_scanned_bytes": 0.21,
       "share_with_date_filter": 0.8,
       "days_in_table": 730,
