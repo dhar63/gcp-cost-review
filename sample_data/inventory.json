@@ -1,0 +1,389 @@
+{
+  "company": "Example Shop",
+  "made_up": true,
+  "as_of": "2026-11-30",
+  "region": "asia-south1",
+  "zone": "asia-south1-a",
+  "vms": [
+    {
+      "name": "web-1",
+      "project": "example-shop-prod",
+      "machine_type": "e2-standard-8",
+      "env": "prod",
+      "cpu_avg": 11,
+      "cpu_p95": 24,
+      "mem_p95": 33,
+      "days_observed": 30
+    },
+    {
+      "name": "web-2",
+      "project": "example-shop-prod",
+      "machine_type": "e2-standard-8",
+      "env": "prod",
+      "cpu_avg": 12,
+      "cpu_p95": 26,
+      "mem_p95": 35,
+      "days_observed": 30
+    },
+    {
+      "name": "web-3",
+      "project": "example-shop-prod",
+      "machine_type": "e2-standard-8",
+      "env": "prod",
+      "cpu_avg": 10,
+      "cpu_p95": 22,
+      "mem_p95": 31,
+      "days_observed": 30
+    },
+    {
+      "name": "api-1",
+      "project": "example-shop-prod",
+      "machine_type": "e2-standard-8",
+      "env": "prod",
+      "cpu_avg": 38,
+      "cpu_p95": 63,
+      "mem_p95": 66,
+      "days_observed": 30
+    },
+    {
+      "name": "api-2",
+      "project": "example-shop-prod",
+      "machine_type": "e2-standard-8",
+      "env": "prod",
+      "cpu_avg": 41,
+      "cpu_p95": 67,
+      "mem_p95": 64,
+      "days_observed": 30
+    },
+    {
+      "name": "db-primary",
+      "project": "example-shop-prod",
+      "machine_type": "n2-highmem-8",
+      "env": "prod",
+      "cpu_avg": 29,
+      "cpu_p95": 48,
+      "mem_p95": 78,
+      "days_observed": 30
+    },
+    {
+      "name": "old-reporting",
+      "project": "example-shop-prod",
+      "machine_type": "e2-standard-4",
+      "env": "prod",
+      "cpu_avg": 1,
+      "cpu_p95": 2,
+      "mem_p95": 9,
+      "days_observed": 30
+    },
+    {
+      "name": "staging-web",
+      "project": "example-shop-staging",
+      "machine_type": "e2-standard-8",
+      "env": "staging",
+      "cpu_avg": 9,
+      "cpu_p95": 35,
+      "mem_p95": 55,
+      "days_observed": 30
+    },
+    {
+      "name": "staging-api",
+      "project": "example-shop-staging",
+      "machine_type": "e2-standard-4",
+      "env": "staging",
+      "cpu_avg": 8,
+      "cpu_p95": 33,
+      "mem_p95": 58,
+      "days_observed": 30
+    },
+    {
+      "name": "staging-db",
+      "project": "example-shop-staging",
+      "machine_type": "e2-highmem-4",
+      "env": "staging",
+      "cpu_avg": 7,
+      "cpu_p95": 31,
+      "mem_p95": 62,
+      "days_observed": 30
+    },
+    {
+      "name": "dev-jenkins",
+      "project": "example-shop-staging",
+      "machine_type": "e2-standard-8",
+      "env": "dev",
+      "cpu_avg": 6,
+      "cpu_p95": 18,
+      "mem_p95": 36,
+      "days_observed": 30
+    }
+  ],
+  "node_pools": [
+    {
+      "name": "default-pool",
+      "cluster": "prod-cluster",
+      "project": "example-shop-prod",
+      "nodes": 10,
+      "cpu_requested": 41,
+      "mem_requested": 52
+    },
+    {
+      "name": "jobs-pool",
+      "cluster": "prod-cluster",
+      "project": "example-shop-prod",
+      "nodes": 6,
+      "cpu_requested": 71,
+      "mem_requested": 74
+    }
+  ],
+  "disks": [
+    {
+      "name": "db-primary-data",
+      "project": "example-shop-prod",
+      "type": "pd-ssd",
+      "size_gb": 1000,
+      "attached_to": "db-primary"
+    },
+    {
+      "name": "old-db-data",
+      "project": "example-shop-prod",
+      "type": "pd-ssd",
+      "size_gb": 500,
+      "attached_to": null
+    },
+    {
+      "name": "migration-tmp",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 1000,
+      "attached_to": null
+    },
+    {
+      "name": "loadtest-data",
+      "project": "example-shop-staging",
+      "type": "pd-standard",
+      "size_gb": 500,
+      "attached_to": null
+    },
+    {
+      "name": "dev-jenkins-home",
+      "project": "example-shop-staging",
+      "type": "pd-balanced",
+      "size_gb": 300,
+      "attached_to": "dev-jenkins"
+    },
+    {
+      "name": "web-1",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "web-1"
+    },
+    {
+      "name": "web-2",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "web-2"
+    },
+    {
+      "name": "web-3",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "web-3"
+    },
+    {
+      "name": "api-1",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "api-1"
+    },
+    {
+      "name": "api-2",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "api-2"
+    },
+    {
+      "name": "db-primary",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "db-primary"
+    },
+    {
+      "name": "old-reporting",
+      "project": "example-shop-prod",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "old-reporting"
+    },
+    {
+      "name": "staging-web",
+      "project": "example-shop-staging",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "staging-web"
+    },
+    {
+      "name": "staging-api",
+      "project": "example-shop-staging",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "staging-api"
+    },
+    {
+      "name": "staging-db",
+      "project": "example-shop-staging",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "staging-db"
+    },
+    {
+      "name": "dev-jenkins",
+      "project": "example-shop-staging",
+      "type": "pd-balanced",
+      "size_gb": 50,
+      "attached_to": "dev-jenkins"
+    }
+  ],
+  "addresses": [
+    {
+      "name": "old-ip-1",
+      "project": "example-shop-prod",
+      "status": "RESERVED"
+    },
+    {
+      "name": "old-ip-2",
+      "project": "example-shop-prod",
+      "status": "RESERVED"
+    },
+    {
+      "name": "old-ip-3",
+      "project": "example-shop-prod",
+      "status": "RESERVED"
+    },
+    {
+      "name": "old-ip-4",
+      "project": "example-shop-prod",
+      "status": "RESERVED"
+    },
+    {
+      "name": "old-ip-5",
+      "project": "example-shop-prod",
+      "status": "RESERVED"
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "db-daily-2026-01-05",
+      "project": "example-shop-prod",
+      "created": "2026-01-05"
+    },
+    {
+      "name": "db-daily-2026-02-02",
+      "project": "example-shop-prod",
+      "created": "2026-02-02"
+    },
+    {
+      "name": "db-daily-2026-03-02",
+      "project": "example-shop-prod",
+      "created": "2026-03-02"
+    },
+    {
+      "name": "db-daily-2026-03-30",
+      "project": "example-shop-prod",
+      "created": "2026-03-30"
+    },
+    {
+      "name": "db-daily-2026-04-27",
+      "project": "example-shop-prod",
+      "created": "2026-04-27"
+    },
+    {
+      "name": "db-daily-2026-05-25",
+      "project": "example-shop-prod",
+      "created": "2026-05-25"
+    },
+    {
+      "name": "db-daily-2026-06-22",
+      "project": "example-shop-prod",
+      "created": "2026-06-22"
+    },
+    {
+      "name": "db-daily-2026-07-20",
+      "project": "example-shop-prod",
+      "created": "2026-07-20"
+    },
+    {
+      "name": "db-daily-2026-08-17",
+      "project": "example-shop-prod",
+      "created": "2026-08-17"
+    },
+    {
+      "name": "db-daily-2026-09-14",
+      "project": "example-shop-prod",
+      "created": "2026-09-14"
+    },
+    {
+      "name": "db-daily-2026-10-12",
+      "project": "example-shop-prod",
+      "created": "2026-10-12"
+    },
+    {
+      "name": "db-daily-2026-11-09",
+      "project": "example-shop-prod",
+      "created": "2026-11-09"
+    }
+  ],
+  "buckets": [
+    {
+      "name": "example-shop-logs",
+      "project": "example-shop-prod",
+      "storage_class": "STANDARD",
+      "size_gib": 18432,
+      "read_gib_month": 70,
+      "share_over_30_days": 0.92,
+      "lifecycle": false
+    },
+    {
+      "name": "example-shop-db-backups",
+      "project": "example-shop-prod",
+      "storage_class": "STANDARD",
+      "size_gib": 9216,
+      "read_gib_month": 0,
+      "share_over_30_days": 0.85,
+      "lifecycle": false
+    },
+    {
+      "name": "example-shop-images",
+      "project": "example-shop-prod",
+      "storage_class": "STANDARD",
+      "size_gib": 6144,
+      "read_gib_month": 21000,
+      "share_over_30_days": 0.97,
+      "lifecycle": false
+    }
+  ],
+  "bigquery_tables": [
+    {
+      "name": "analytics.events",
+      "project": "example-shop-data",
+      "partitioned": false,
+      "share_of_scanned_bytes": 0.58,
+      "share_with_date_filter": 0.65,
+      "days_in_table": 730,
+      "days_usually_needed": 30
+    },
+    {
+      "name": "analytics.orders",
+      "project": "example-shop-data",
+      "partitioned": true,
+      "share_of_scanned_bytes": 0.21,
+      "share_with_date_filter": 0.8,
+      "days_in_table": 730,
+      "days_usually_needed": 30
+    }
+  ]
+}

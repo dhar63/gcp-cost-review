@@ -1,0 +1,13 @@
+order,fix,area,saving_usd_per_month,effort,risk,confidence,resources
+1,Run 4 test servers in office hours only,Compute,336.86,Half a day,Low,High,staging-web staging-api staging-db dev-jenkins
+2,Delete 3 disks that no server uses,Storage,205.00,Under 1 hour,Low,High,old-db-data migration-tmp loadtest-data
+3,"Halve the size of web-1, web-2, web-3",Compute,294.00,Half a day,Medium,High,web-1 web-2 web-3
+4,Move example-shop-logs to cheaper storage,Storage,169.04,Under 1 hour,Low,High,example-shop-logs
+5,Shrink the Kubernetes pool default-pool from 10 to 7 nodes,Kubernetes,294.00,Half a day,Medium,Medium,gke-prod-cluster-default-pool-08 gke-prod-cluster-default-pool-09 gke-prod-cluster-default-pool-10
+6,Switch off old-reporting,Compute,98.00,Under 1 hour,Medium,High,old-reporting
+7,Move example-shop-db-backups to cheaper storage,Storage,78.20,Under 1 hour,Low,High,example-shop-db-backups
+8,Halve the size of dev-jenkins,Compute,98.00,Half a day,Low,High,dev-jenkins
+9,Remove 9 old snapshots and set an expiry,Storage,58.50,Under 1 hour,Medium,High,db-daily-2026-01-05 db-daily-2026-02-02 db-daily-2026-03-02 db-daily-2026-03-30 db-daily-2026-04-27 db-daily-2026-05-25 db-daily-2026-06-22 db-daily-2026-07-20 db-daily-2026-08-17
+10,Split the BigQuery table analytics.events by date,BigQuery,271.13,Several days,Medium,Needs a test,analytics.events
+11,Release 5 unused IP addresses,Network,36.50,Under 1 hour,Low,High,old-ip-1 old-ip-2 old-ip-3 old-ip-4 old-ip-5
+12,Commit to a year of your steady computing,Compute,405.61,Under 1 hour,Medium,Medium,web-1 web-2 web-3 api-1 api-2 db-primary gke-prod-cluster-default-pool-01 gke-prod-cluster-default-pool-02 gke-prod-cluster-default-pool-03 gke-prod-cluster-default-pool-04 gke-prod-cluster-default-pool-05 gke-prod-cluster-default-pool-06 gke-prod-cluster-default-pool-07 gke-prod-cluster-jobs-pool-01 gke-prod-cluster-jobs-pool-02 gke-prod-cluster-jobs-pool-03 gke-prod-cluster-jobs-pool-04 gke-prod-cluster-jobs-pool-05 gke-prod-cluster-jobs-pool-06
