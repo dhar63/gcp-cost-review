@@ -4,6 +4,10 @@ Reads a Google Cloud bill and a list of resources, finds what is being wasted, a
 
 **All sample data is made up.** Example Shop is not a real company.
 
+**[Read the sample report (PDF)](sample_output/report.pdf)**
+
+[![First page of the sample report: a $7,811 monthly bill, with $924 of low-risk savings and $2,345 if every fix works out](sample_output/preview.png)](sample_output/report.pdf)
+
 ## Try it
 
 You need Python 3.9 or newer. There is nothing to install.
@@ -14,7 +18,8 @@ python cost_review.py
 python -m unittest discover tests
 ```
 
-Then open `sample_output/report.html`. The same list is in `sample_output/findings.csv`.
+Then open `sample_output/report.html` in a browser. To make a PDF, print it from there. The same list is in
+`sample_output/findings.csv`.
 
 ## What it checks
 
